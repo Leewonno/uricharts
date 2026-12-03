@@ -102,6 +102,24 @@ describe('buildChartData', () => {
     ])
   })
 
+  it('0시에 공개돼 0시 5분 기록에 들어간 곡은 전날 순위에 없고, 공개일 조회수에 그 몇 분치도 센다', () => {
+    const data = buildChartData(
+      source(
+        [
+          midnight('2026-11-21', { a: 100 }),
+          midnight('2026-11-22', { a: 200, n: 5 }), // n: 11/22 0시 공개, 0시 5분 기록에 5회
+          midnight('2026-11-23', { a: 300, n: 5_000 }),
+        ],
+        [entry('a', '2026-01-01'), entry('n', '2026-11-22')],
+      ),
+    )
+
+    expect(data.mvs.map((m) => [m.yt, m.day, m.prevD])).toEqual([
+      ['a', 100, 1],
+      ['n', 5_000, null],
+    ])
+  })
+
   it('0시가 아닌 시각의 기록이 끼면 부분 집계라고 알린다', () => {
     const data = buildChartData(
       source(

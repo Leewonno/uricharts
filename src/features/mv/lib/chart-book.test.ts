@@ -214,6 +214,56 @@ describe('buildChartBook', () => {
     ])
   })
 
+  it('0시에 공개돼 0시 5분 기록에 몇 분치 조회수로 들어간 곡은 전날 차트에 없고, 공개일 차트에서 NEW다', () => {
+    const book = buildChartBook(
+      source(
+        [
+          midnight('2026-11-21', { a: 100 }),
+          midnight('2026-11-22', { a: 200 }),
+          midnight('2026-11-23', { a: 300, n: 5 }), // n: 11/23 0시 공개, 0시 5분 기록에 5회
+          midnight('2026-11-24', { a: 400, n: 5_000 }),
+        ],
+        [entry('a', '2026-01-01'), entry('n', '2026-11-23')],
+      ),
+    )
+
+    expect(book.view('day', '2026-11-22')!.rows.map((r) => r.yt)).toEqual(['a'])
+    // 0시~0시 5분 사이 조회수도 공개일 몫으로 센다
+    expect(book.view('day', '2026-11-23')!.rows.map((r) => [r.yt, r.views, r.change])).toEqual([
+      ['n', 5_000, { kind: 'new' }],
+      ['a', 100, { kind: 'down', amount: 1 }],
+    ])
+  })
+
+  it('월요일 0시 공개곡도 지난주 주간 차트에 들어가지 않는다', () => {
+    const book = buildChartBook(
+      source(
+        [midnight('2026-11-16', { a: 100 }), midnight('2026-11-23', { a: 200, n: 5 }), midnight('2026-11-30', { a: 300, n: 9_000 })],
+        [entry('a', '2026-01-01'), entry('n', '2026-11-23')],
+      ),
+    )
+
+    expect(book.view('week', '2026-W47')!.rows.map((r) => r.yt)).toEqual(['a'])
+    expect(book.view('week', '2026-W48')!.rows.map((r) => [r.yt, r.views, r.change])).toEqual([
+      ['n', 9_000, { kind: 'new' }],
+      ['a', 100, { kind: 'down', amount: 1 }],
+    ])
+  })
+
+  it('낮에 받은 기록으로 끝나는 기간에는 그날 공개곡도 들어간다', () => {
+    const book = buildChartBook(
+      source(
+        [midnight('2026-11-22', { a: 100 }), { date: '2026-11-23', fetchedAt: '2026-11-23T15:00:00+09:00', views: { a: 300, n: 800 }, missing: [] }],
+        [entry('a', '2026-01-01'), entry('n', '2026-11-23')],
+      ),
+    )
+
+    expect(book.view('day', '2026-11-22')!.rows.map((r) => [r.yt, r.views])).toEqual([
+      ['n', 800],
+      ['a', 200],
+    ])
+  })
+
   it('시작이나 끝 기록이 빠진 주는 고를 수 없다', () => {
     const book = buildChartBook(source(daily('2026-11-30', '2026-12-21', { a: 10 }).filter((s) => s.date !== '2026-12-07'), [entry('a', '2026-01-01')]))
     expect(keys(book.slots.week)).toEqual(['2026-W51'])
