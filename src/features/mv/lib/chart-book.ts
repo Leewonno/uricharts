@@ -105,14 +105,17 @@ export function buildChartBook(src: ChartSource): ChartBook {
 
   /** 기간 조회수. 알 수 없으면 null */
   function viewsIn(w: Window, e: RegistryEntry, requireStart: boolean): number | null {
-    const end = snap(w.end)?.views[e.yt]
-    if (end === undefined) return null
+    const endSnap = snap(w.end)
+    const end = endSnap?.views[e.yt]
+    if (!endSnap || end === undefined) return null
+    // 기간이 끝난 뒤 공개된 곡 (예: 0시 공개곡이 0시 5분 기록에 몇 분치 조회수로 들어간 경우)은 이 기간에 넣지 않는다
+    if (e.released > through(endSnap)) return null
     const start = snap(w.start)
     if (!start && requireStart) return null
-    const begin = start?.views[e.yt]
-    if (begin !== undefined) return Math.max(0, end - begin)
-    // 시작 기록에 없던 곡: 기간 안에 공개됐으면 누적값이 전부 이 기간 조회수다
-    return !start || e.released >= w.start ? end : null
+    // 기간 안에 공개된 곡은 공개 전 조회수가 0이니 누적값이 전부 이 기간 조회수다 (시작 기록의 몇 분치도 이 기간 몫)
+    if (!start || e.released >= w.start) return end
+    const begin = start.views[e.yt]
+    return begin === undefined ? null : Math.max(0, end - begin)
   }
 
   /** 기간 안에서 공개 연도가 같은 곡들의 조회수 순 (total: 끝 기록의 누적) */

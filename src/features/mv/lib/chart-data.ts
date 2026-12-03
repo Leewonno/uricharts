@@ -64,8 +64,9 @@ export function buildChartData(src: ChartSource): MvSnapshot {
   if (!latest) throw new Error(`최신 기록(${src.latestDate})이 없습니다`)
 
   const L = src.latestDate
-  // 0시 기록(또는 0시 대신 쓰기로 한 기록)은 전날까지의 조회수다. 낮에 남긴 기록은 그날 그 시각까지다
-  const asOf = isMidnightRecord(latest) ? addDays(L, -1) : kstDate(new Date(latest.fetchedAt))
+  // 기록이 담은 조회수의 마지막 날. 0시 기록(또는 0시 대신 쓰기로 한 기록)은 전날까지, 낮에 남긴 기록은 그날 그 시각까지다
+  const through = (s: Snapshot) => (isMidnightRecord(s) ? addDays(s.date, -1) : kstDate(new Date(s.fetchedAt)))
+  const asOf = through(latest)
   const year = asOf.slice(0, 4)
 
   const monthEnd = firstOfMonth(L)
@@ -81,14 +82,17 @@ export function buildChartData(src: ChartSource): MvSnapshot {
 
   /** 기간 조회수. 알 수 없으면 null */
   function viewsIn(w: Window, e: RegistryEntry, { requireStart }: { requireStart: boolean }): number | null {
-    const end = snap(w.end)?.views[e.yt]
-    if (end === undefined) return null
+    const endSnap = snap(w.end)
+    const end = endSnap?.views[e.yt]
+    if (!endSnap || end === undefined) return null
+    // 기간이 끝난 뒤 공개된 곡 (예: 0시 공개곡이 0시 5분 기록에 몇 분치 조회수로 들어간 경우)은 이 기간에 넣지 않는다
+    if (e.released > through(endSnap)) return null
     const start = snap(w.start)
     if (!start && requireStart) return null
+    // 기간 안에 공개된 곡은 공개 전 조회수가 0이니 누적값이 전부 이 기간 조회수다 (시작 기록의 몇 분치도 이 기간 몫)
+    if (e.released >= w.start) return end
     const begin = start?.views[e.yt]
-    if (begin !== undefined) return Math.max(0, end - begin)
-    // 시작 기록에 없던 곡: 기간 안에 공개됐으면 누적값이 전부 이 기간 조회수다
-    return e.released >= w.start ? end : null
+    return begin === undefined ? null : Math.max(0, end - begin)
   }
 
   const entries = src.registry.filter((e) => !e.hidden && latest.views[e.yt] !== undefined)
